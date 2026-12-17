@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Korbin's Mini Golf</title>
+  <style>
+    body { background: #123d1f; color: white; font-family: Arial; text-align: center; }
+    canvas { background: #3fa34d; border: 8px solid #8b5a2b; max-width: 100%; touch-action: none; }
+    table { margin: 10px auto; border-collapse: collapse; background: white; color: black; }
+    td, th { border: 1px solid #555; padding: 5px 16px; }
+    a { color: yellow; }
+  </style>
+</head>
+<body>
+  <h1>Korbin's Mini Golf</h1>
+  <p>Drag backward on the course, then let go to putt.</p>
+  <p id="message"></p>
+  <canvas id="course" width="600" height="400"></canvas>
+  <table>
+    <tr><th>Hole</th><td>1</td><td>2</td><td>3</td><th>Total</th></tr>
+    <tr><th>Par</th><td>2</td><td>3</td><td>3</td><td>8</td></tr>
+    <tr><th>You</th><td id="s0">-</td><td id="s1">-</td><td id="s2">-</td><td id="total">0</td></tr>
+  </table>
+  <p><a href="hobby.html">Back to my golf page</a></p>
+
+  <script>
+    const canvas = document.getElementById("course");
+    const pen = canvas.getContext("2d");
+
+    // Each hole has a cup, walls and sand: [left, top, width, height]
+    const holes = [
+      { cup: [520, 200], walls: [], sand: [270, 140, 80, 120] },
+      { cup: [520, 80],  walls: [[290, 0, 20, 260]], sand: [420, 160, 110, 70] },
+      { cup: [520, 320], walls: [[200, 140, 20, 260]], sand: [430, 40, 100, 80] }
+    ];
+    let hole = 0, strokes = 0, total = 0, done = false;
+    let ball, start = null, aim = null, time = 0;
+
+    function reset() { ball = { x: 60, y: 200, vx: 0, vy: 0 }; }
+    reset();
+
+    // Drag to aim
+    canvas.addEventListener("pointerdown", function (e) {
+      if (done) { location.reload(); return; }
+      if (ball.vx || ball.vy) return;
+      canvas.setPointerCapture(e.pointerId);
+      start = { x: e.clientX, y: e.clientY };
+    });
+    canvas.addEventListener("pointermove", function (e) {
+      if (!start) return;
+      const scale = canvas.width / (canvas.getBoundingClientRect().width - 16);
+      let x = (start.x - e.clientX) * scale;
+      let y = (start.y - e.clientY) * scale;
+      const length = Math.hypot(x, y);
+      if (length > 170) { x *= 170 / length; y *= 170 / length; }  // power limit
+      aim = { x: x, y: y };
+    });
+    canvas.addEventListener("pointerup", function () {
+      if (aim && Math.hypot(aim.x, aim.y) > 5) {
+        ball.vx = aim.x * 0.08;
+        ball.vy = aim.y * 0.08;
+        strokes++;
+        document.getElementById("s" + hole).textContent = strokes;
+        document.getElementById("total").textContent = total + strokes;
+      }
+      start = null;
+      aim = null;
+    });
+
+    function hits(w) {
+      return ball.x + 8 > w[0] && ball.x - 8 < w[0] + w[2] &&
+             ball.y + 8 > w[1] && ball.y - 8 < w[1] + w[3];
+    }
+
+    function move(walls) {
+      ball.x += ball.vx / 2;
+      if (ball.x < 8 || ball.x > 592 || walls.some(hits)) {
+        ball.x -= ball.vx / 2;
+        ball.vx *= -1;
+      }
+      ball.y += ball.vy / 2;
+      if (ball.y < 8 || ball.y > 392 || walls.some(hits)) {
+        ball.y -= ball.vy / 2;
+        ball.vy *= -1;
+      }
+    }
+
+    function circle(x, y, size, color) {
+      pen.fillStyle = color;
+      pen.beginPath();
+      pen.arc(x, y, size, 0, Math.PI * 2);
+      pen.fill();
+    }
+
+    function play() {
+      const h = holes[hole];
+      let walls = h.walls;
+
+      // Hole 3 has a moving blocker
+      if (hole === 2) {
+        time += 0.02;
+        walls = walls.concat([[380, 160 + Math.sin(time) * 140, 20, 90]]);
+      }
+
+      move(walls);
+      move(walls);
+      const slow = hits(h.sand) ? 0.93 : 0.975;
+      ball.vx *= slow;
+      ball.vy *= slow;
+      if (Math.hypot(ball.vx, ball.vy) < 0.15) { ball.vx = 0; ball.vy = 0; }
+
+      // Draw the course
+      pen.clearRect(0, 0, 600, 400);
+      pen.fillStyle = "#e6d29a";
+      pen.fillRect(...h.sand);
+      pen.fillStyle = "#8b5a2b";
+      walls.forEach(w => pen.fillRect(...w));
+      circle(h.cup[0], h.cup[1], 13, "black");
+      circle(ball.x, ball.y, 8, "white");
+
+      // Draw the aim line
+      if (aim) {
+        pen.strokeStyle = "yellow";
+        pen.lineWidth = 3;
+        pen.beginPath();
+        pen.moveTo(ball.x, ball.y);
+        pen.lineTo(ball.x + aim.x, ball.y + aim.y);
+        pen.stroke();
+      }
+
+      // Did it go in?
+      const near = Math.hypot(ball.x - h.cup[0], ball.y - h.cup[1]) < 13;
+      if (!done && near && Math.hypot(ball.vx, ball.vy) < 7) {
+        total += strokes;
+        if (hole < 2) {
+          hole++;
+          strokes = 0;
+          start = null;
+          aim = null;
+          reset();
+        } else {
+          done = true;
+          ball = { x: h.cup[0], y: h.cup[1], vx: 0, vy: 0 };
+        }
+      }
+
+      document.getElementById("message").textContent = done
+        ? "You finished in " + total + " strokes! Click the course to play again."
+        : "Hole " + (hole + 1) + " of 3";
+
+      requestAnimationFrame(play);
+    }
+    play();
+  </script>
+</body>
+</html>

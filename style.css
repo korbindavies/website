@@ -1,0 +1,26 @@
+body {
+  background-color: honeydew;
+  font-family: Arial, sans-serif;
+  color: #222222;
+  text-align: center;
+}
+
+h1, h2 {
+  color: darkgreen;
+  font-family: Georgia, serif;
+}
+
+div {
+  background-color: white;
+  margin: 20px auto;
+  padding: 20px;
+  max-width: 800px;
+}
+
+ol {
+  text-align: left;
+}
+
+#header {
+  border-bottom: 5px solid darkgreen;
+}
